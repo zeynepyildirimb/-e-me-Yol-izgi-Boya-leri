@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Çeşme Yol Çizgi Boya İşleri</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Segoe UI',Arial,sans-serif; background:#1a1a2e; }
+#app { display:flex; height:100vh; }
+
+#sidebar {
+  width:300px; min-width:260px; background:#16213e; color:#eee;
+  display:flex; flex-direction:column;
+  box-shadow:3px 0 15px rgba(0,0,0,.4); z-index:1000; overflow:hidden;
+}
+#sidebar-header {
+  background:linear-gradient(135deg,#0f3460,#533483);
+  padding:18px 16px 12px; border-bottom:1px solid #0f3460;
+}
+#sidebar-header h1 { font-size:14px; font-weight:700; color:#fff; margin-bottom:3px; line-height:1.35; }
+#sidebar-header p  { font-size:11px; color:#aac4ff; }
+
+#search-box {
+  padding:9px 12px; background:#1a2a4a; border-bottom:1px solid #0f3460;
+}
+#search-input {
+  width:100%; padding:7px 10px; border-radius:6px;
+  border:1px solid #2a4070; background:#0f2040; color:#eee;
+  font-size:12px; outline:none; transition:border .2s;
+}
+#search-input:focus { border-color:#4a9fff; }
+
+#layer-controls { flex:1; overflow-y:auto; padding:6px 0 10px; }
+#layer-controls::-webkit-scrollbar { width:4px; }
+#layer-controls::-webkit-scrollbar-track { background:#16213e; }
+#layer-controls::-webkit-scrollbar-thumb { background:#2a4070; border-radius:4px; }
+
+/* group row */
+.g-row {
+  display:flex; align-items:center;
+  padding:7px 10px 6px; margin:2px 6px 0;
+  border-radius:7px; user-select:none;
+}
+.g-row:hover { background:#1e3060; }
+
+.g-check  { width:13px; height:13px; margin-right:6px; accent-color:#4a9fff; flex-shrink:0; cursor:pointer; }
+.g-dot    { width:13px; height:13px; border-radius:50%; margin-right:7px; flex-shrink:0; border:2px solid rgba(255,255,255,.25); }
+.g-label  { font-size:12px; font-weight:700; color:#d0ddf5; flex:1; cursor:pointer; }
+.g-count  { font-size:10px; color:#6a8ab0; background:#0f2040; border-radius:10px; padding:1px 7px; margin-right:4px; }
+.g-zoom   {
+  font-size:13px; line-height:1; color:#4a9fff;
+  background:none; border:none; cursor:pointer;
+  padding:1px 5px; border-radius:4px; margin-right:2px;
+  transition:background .15s;
+}
+.g-zoom:hover { background:#1e3565; }
+.g-arrow  { font-size:10px; color:#4a9fff; cursor:pointer; transition:transform .2s; padding:2px 3px; }
+.g-arrow.open { transform:rotate(90deg); }
+
+/* layer rows */
+.g-body   { display:none; }
+.g-body.open { display:block; }
+
+.l-row {
+  display:flex; align-items:center;
+  padding:5px 10px 5px 30px; margin:1px 6px;
+  border-radius:6px; cursor:pointer; user-select:none;
+}
+.l-row:hover { background:#1e3060; }
+.l-check  { width:13px; height:13px; margin-right:7px; accent-color:#4a9fff; flex-shrink:0; }
+.l-bar    { width:4px; height:18px; border-radius:3px; margin-right:8px; flex-shrink:0; }
+.l-name   { font-size:11.5px; color:#c0cce8; flex:1; line-height:1.3; }
+.l-row.off .l-name { color:#4a5a78; }
+.l-zoom   { font-size:11px; color:#3a7adf; opacity:0; background:none; border:none; cursor:pointer; padding:1px 4px; border-radius:3px; }
+.l-row:hover .l-zoom { opacity:1; }
+
+/* bottom */
+#bottom-controls {
+  padding:9px 10px; background:#1a2a4a;
+  border-top:1px solid #0f3460; display:flex; gap:5px;
+}
+.ctrl-btn {
+  flex:1; padding:7px 2px; border:none; border-radius:6px;
+  font-size:10.5px; font-weight:600; cursor:pointer; transition:all .15s;
+}
+.ctrl-btn.pri { background:#4a9fff; color:#fff; }
+.ctrl-btn.pri:hover { background:#2a7fdf; }
+.ctrl-btn.sec { background:#2a3f6a; color:#aac4ff; }
+.ctrl-btn.sec:hover { background:#3a5080; }
+
+#map { flex:1; }
+
+.info-box {
+  background:rgba(22,33,62,.93); border:1px solid #2a4070;
+  border-radius:8px; padding:10px 14px; color:#d0ddf5;
+  font-size:12px; max-width:230px; backdrop-filter:blur(4px);
+}
+.info-box b  { display:block; color:#4a9fff; margin-bottom:3px; font-size:13px; }
+.info-box em { font-size:11px; color:#7a9fdf; font-style:normal; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h1>🎨 Çeşme Yol Çizgi Boya İşleri</h1>
+      <p>27 rota · 5 bölge · İzmir / Çeşme</p>
+    </div>
+    <div id="search-box">
+      <input id="search-input" type="text" placeholder="🔍 Katman ara…" oninput="renderSidebar(this.value)">
+    </div>
+    <div id="layer-controls"><div id="group-list"></div></div>
+    <div id="bottom-controls">
+      <button class="ctrl-btn pri" onclick="showAll()">Tümünü Göster</button>
+      <button class="ctrl-btn sec" onclick="hideAll()">Gizle</button>
+      <button class="ctrl-btn sec" onclick="fitAll()">Tümüne Uyu</button>
+    </div>
+  </div>
+  <div id="map"></div>
+</div>
+
+<script>
+// ── DATA (pre-computed in Python, no Turkish key lookups needed) ──────────
+const FEATURES      = [{"type": "LineString", "name": "47 Sokak Yeni parke üzeri", "layer": "47 Sokak Yeni parke üzeri", "coords": [[38.29201168737544, 26.2764922664963], [38.29220926107353, 26.27686986333802], [38.29244799504638, 26.2773313741553], [38.29266203190164, 26.27769848872966], [38.29276081585068, 26.27809706997875], [38.2928925218548, 26.27892570361435], [38.29286781534122, 26.27946064340868], [38.29281018458095, 26.27968091046209]], "color": "#ffaa00", "width": 5.0}, {"type": "LineString", "name": "5193 Sokak", "layer": "5193 Sokak", "coords": [[38.30903140209556, 26.38100556756653], [38.30811993596038, 26.3804957914901], [38.30774890003172, 26.38039387009907], [38.30556333254157, 26.38145417070855], [38.30384577676565, 26.38222227539436], [38.30142390608956, 26.38323371279264], [38.29987364789877, 26.3831980774047]], "color": "#ffaa00", "width": 5.0}, {"type": "LineString", "name": "6001", "layer": "6001", "coords": [[38.31478680180911, 26.41626722732746], [38.31508539361676, 26.41666045466491], [38.31540389066588, 26.41714247982274], [38.31596125355159, 26.41752302393998], [38.31651861578888, 26.41777672094916], [38.31703616795315, 26.41799236625877]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Alaçatı-1", "layer": "Alaçatı-1", "coords": [[38.2828287858354, 26.37599836098926], [38.28057318730409, 26.37680315894163]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Clubbaba-1", "layer": "Clubbaba-1", "coords": [[38.28284109493912, 26.37600620070573], [38.28302577611316, 26.3774409995441], [38.28290886167581, 26.37819367963634], [38.28261347020563, 26.37928348779379]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Clubbaba-2", "layer": "Clubbaba-2", "coords": [[38.28289650773888, 26.37660207697669], [38.28218876112704, 26.37683731905988], [38.28231802171643, 26.37737830028446], [38.28211488757433, 26.3763198542673]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Dolmuş Güzergahı Çizgi ve Kasis Yenileme", "layer": "Dolmuş Güzergahı Çizgi ve Kasis Yenileme", "coords": [[38.32119623498442, 26.3103711320131], [38.32178906011526, 26.31005379635201], [38.32202218609916, 26.31028851460371], [38.32256744290864, 26.31085639751918], [38.32310306653628, 26.31136401114557], [38.32362062427418, 26.31161699502804], [38.32462174936904, 26.31199050603758], [38.32642605989765, 26.31247122500169], [38.32695398346351, 26.31215682022976]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Dolmuş Güzergahı-2", "layer": "Dolmuş Güzergahı-2", "coords": [[38.32186357654046, 26.30997022820333], [38.32253524438838, 26.30965990560693], [38.32291839010102, 26.30906520438499], [38.32304232680991, 26.30867685744144], [38.32317367805327, 26.30873102139535], [38.32331845732463, 26.30894648511787], [38.32359368174421, 26.30915490476897], [38.32405742068895, 26.30911429233335], [38.32448347642311, 26.30903025194736], [38.32472756205238, 26.30883498972637], [38.32484768600169, 26.30867839009365], [38.3257661915405, 26.30852954673135]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Ilıca Giriş-terminal çevresi", "layer": "Ilıca Giriş-terminal çevresi", "coords": [[38.30465467849903, 26.36164741347722], [38.30519094975929, 26.36239417628497], [38.30569957338234, 26.36324662184717], [38.30620819068145, 26.36395112816927], [38.30566640845996, 26.3644724688465], [38.30445568941464, 26.36514878568821], [38.30297959194398, 26.36584621700503]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Ilıca Sahil", "layer": "Ilıca Sahil", "coords": [[38.30743869111851, 26.3697484547044], [38.30757353266416, 26.37142274589763], [38.30792139271605, 26.37317851101792], [38.30862420088204, 26.37617425812208], [38.30931284297308, 26.3784280008799], [38.30982287169457, 26.37980972638569], [38.31058829537938, 26.3819009734331]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Ilıca-2", "layer": "Ilıca-2", "coords": [[38.30538997559912, 26.36261256901102], [38.3066338510092, 26.36144301630887], [38.30765891752009, 26.36049010761688]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Ilıca-3", "layer": "Ilıca-3", "coords": [[38.30624573558968, 26.36389302285907], [38.30845432315509, 26.36077966548514]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Marina Yolu", "layer": "Marina Yolu", "coords": [[38.32399399850755, 26.30279195194957], [38.32367419169165, 26.30272871417617], [38.32336863041952, 26.30275604788285], [38.32291389181361, 26.30275628571704], [38.32252315281387, 26.3028289376636], [38.32196909798289, 26.30310087554637], [38.32147194857307, 26.3034180116319], [38.32101867697904, 26.30357498370329], [38.32049237146973, 26.30351925395081], [38.31990032741965, 26.3031979666385], [38.31929736974545, 26.302611151691]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Reisdere-1", "layer": "Reisdere-1", "coords": [[38.3168967681065, 26.41432627118361], [38.31651856517267, 26.41466880601283], [38.31592140174808, 26.41510014417452], [38.31521476141138, 26.41565832768272], [38.3147967526987, 26.41616574670314]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Spor Müdürlük", "layer": "Spor Müdürlük", "coords": [[38.30464074686444, 26.36174823264949], [38.30437800169684, 26.36239982784437]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Terminal Çevresi", "layer": "Terminal Çevresi", "coords": [[38.31614803341198, 26.30708834320371], [38.31527970748597, 26.30711119389985], [38.31508568253202, 26.30456090143584]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Uğur Mumcu-1", "layer": "Uğur Mumcu-1", "coords": [[38.28770725475031, 26.37480434074853], [38.28646719515171, 26.37478120863868], [38.28594078592388, 26.37458745159061]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Uğur Mumcu-2", "layer": "Uğur Mumcu-2", "coords": [[38.2865186843752, 26.37480806538217], [38.28654368625151, 26.375261842263], [38.28674365376833, 26.3758429829641]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Yavaşlama Çizgileri Yenileme", "layer": "Yavaşlama Çizgileri Yenileme", "coords": [[38.31943689420899, 26.30960626681336], [38.31868531013136, 26.30987053135124], [38.31821198060491, 26.31017502837543], [38.31790359321963, 26.31055887618993]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Çeşme Merkez", "layer": "Çeşme Merkez", "coords": [[38.31721215764399, 26.30620317477638], [38.31821893165881, 26.30596276524156], [38.31889731849725, 26.3057944057682], [38.31949809004764, 26.30563117588574], [38.32017364382375, 26.30537628373428]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Çeşme Merkez park ve spor alanı", "layer": "Çeşme Merkez park ve spor alanı", "coords": [[38.32004372440674, 26.30506944939654], [38.31940760099995, 26.3053191922434], [38.31815199817428, 26.30561607787974], [38.31713711609415, 26.30587417622597]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Çeşme Sahil", "layer": "Çeşme Sahil", "coords": [[38.32405548994886, 26.30281796814366], [38.32514055136393, 26.30245274494246], [38.3253173291248, 26.3023206447906], [38.32536609452134, 26.30223516936269], [38.32535389465669, 26.30182333836385], [38.32556114964787, 26.30162130058558], [38.32584155489015, 26.30141925814816], [38.32632920928724, 26.30079759312714], [38.32701421993929, 26.29994717153771], [38.32731594528472, 26.29906090367139], [38.32712119214963, 26.29891344051693], [38.32718244004508, 26.29866876679442], [38.3274390552892, 26.29779819603093], [38.32776725436956, 26.29740738813748], [38.32821823563754, 26.29755709816541]], "color": "#ffaa00", "width": 5.0}, {"type": "LineString", "name": "Çeşme Çarşı", "layer": "Çeşme Çarşı", "coords": [[38.3240454093044, 26.30302471652574], [38.32503194369625, 26.30364430905564], [38.32521066510672, 26.30384477311549], [38.32547518029664, 26.30450085255089], [38.32556812115337, 26.30494735432875], [38.3257611528453, 26.30680626190457], [38.32581833823051, 26.30818221957901]], "color": "#ffaa00", "width": 5.0}, {"type": "LineString", "name": "Çiftlik 18 Sokak Yeni Yol", "layer": "Çiftlik 18 Sokak Yeni Yol", "coords": [[38.28894494337577, 26.2703269012887], [38.28954938066588, 26.27154559927001], [38.29052170848386, 26.27327322633348], [38.29122598164761, 26.27444509989083], [38.29203215068468, 26.27627774628249]], "color": "#ffaa00", "width": 5.0}, {"type": "LineString", "name": "Çiftlik 19 Sokak", "layer": "Çiftlik 19 Sokak", "coords": [[38.2930076837231, 26.28100248403601], [38.29386384835679, 26.28101303648896], [38.29416021166736, 26.28102354664872], [38.29533741044771, 26.28151662847797], [38.29595483541668, 26.28143275400038], [38.29701679632895, 26.28157967550331], [38.29840806880949, 26.28160073548403], [38.29913630591928, 26.28185850839484]], "color": "#ffaa00", "width": 5.0}, {"type": "LineString", "name": "Çiftlik Yeni Dolmuş Güzergahı", "layer": "Çiftlik Yeni Dolmuş Güzergahı", "coords": [[38.28955108873623, 26.27150871579014], [38.28966198925063, 26.27279529292588], [38.2899453110183, 26.27507030449873], [38.29064727815377, 26.27693736076197], [38.29089357851897, 26.27831805918244], [38.29242057908147, 26.28038916209089], [38.29269149485544, 26.28093833232526], [38.29296241831945, 26.2810011053223]], "color": "#ffff7f", "width": 4.0}, {"type": "LineString", "name": "Şifne-Reisdere Yolu", "layer": "Şifne-Reisdere Yolu", "coords": [[38.32081909888534, 26.39886386086923], [38.32037670183749, 26.39952049208518], [38.31975855335462, 26.40038568047652], [38.31917070031289, 26.40121222527601], [38.31853435408022, 26.4018919897475], [38.31801314894193, 26.4024636021107], [38.31730745699612, 26.40328421125876], [38.31632420744085, 26.40438646656713], [38.31582529893528, 26.40487394299107], [38.31517865747943, 26.40526613031163], [38.31484028417877, 26.40582480103144], [38.31462759083188, 26.40648376300744], [38.31470721887388, 26.40724557068894], [38.31491123360142, 26.40853039161461], [38.31495564560047, 26.4093525443531], [38.31484796978376, 26.41043179110263]], "color": "#ffaa00", "width": 5.0}];
+const LAYERS        = ["47 Sokak Yeni parke üzeri", "5193 Sokak", "6001", "Alaçatı-1", "Clubbaba-1", "Clubbaba-2", "Dolmuş Güzergahı Çizgi ve Kasis Yenileme", "Dolmuş Güzergahı-2", "Ilıca Giriş-terminal çevresi", "Ilıca Sahil", "Ilıca-2", "Ilıca-3", "Marina Yolu", "Reisdere-1", "Spor Müdürlük", "Terminal Çevresi", "Uğur Mumcu-1", "Uğur Mumcu-2", "Yavaşlama Çizgileri Yenileme", "Çeşme Merkez", "Çeşme Merkez park ve spor alanı", "Çeşme Sahil", "Çeşme Çarşı", "Çiftlik 18 Sokak Yeni Yol", "Çiftlik 19 Sokak", "Çiftlik Yeni Dolmuş Güzergahı", "Şifne-Reisdere Yolu"];
+const GROUPS        = [{"name": "Çeşme Merkez", "icon": "🏛️", "color": "#e63946", "layers": ["Çeşme Merkez", "Çeşme Merkez park ve spor alanı", "Çeşme Sahil", "Çeşme Çarşı", "Dolmuş Güzergahı Çizgi ve Kasis Yenileme", "Dolmuş Güzergahı-2", "Terminal Çevresi", "Yavaşlama Çizgileri Yenileme", "Marina Yolu"]}, {"name": "Ilıca", "icon": "🏖️", "color": "#2196F3", "layers": ["Ilıca Giriş-terminal çevresi", "Ilıca Sahil", "5193 Sokak", "Spor Müdürlük", "Ilıca-2", "Ilıca-3"]}, {"name": "Alaçatı", "icon": "🌿", "color": "#4CAF50", "layers": ["Alaçatı-1", "Clubbaba-1", "Clubbaba-2", "Uğur Mumcu-1", "Uğur Mumcu-2"]}, {"name": "Çiftlik", "icon": "🏘️", "color": "#FF9800", "layers": ["Çiftlik 18 Sokak Yeni Yol", "Çiftlik 19 Sokak", "Çiftlik Yeni Dolmuş Güzergahı", "47 Sokak Yeni parke üzeri"]}, {"name": "Şifne-Reisdere", "icon": "📍", "color": "#9C27B0", "layers": ["6001", "Reisdere-1", "Şifne-Reisdere Yolu"]}];
+const GROUP_BOUNDS  = [[38.31508568253202, 26.29740738813748, 38.32821823563754, 26.31247122500169], [38.29987364789877, 26.36049010761688, 38.31058829537938, 26.38323371279264], [38.28057318730409, 26.37458745159061, 38.28770725475031, 26.37928348779379], [38.28894494337577, 26.2703269012887, 38.29913630591928, 26.28185850839484], [38.31462759083188, 26.39886386086923, 38.32081909888534, 26.41799236625877]];   // [[minLat,minLon,maxLat,maxLon], …]
+const LAYER_COLORS  = {"Çeşme Merkez": "#d23440", "Çeşme Merkez park ve spor alanı": "#d93945", "Çeşme Sahil": "#e13f4b", "Çeşme Çarşı": "#e84551", "Dolmuş Güzergahı Çizgi ve Kasis Yenileme": "#ef4b57", "Dolmuş Güzergahı-2": "#f6515e", "Terminal Çevresi": "#fd5864", "Yavaşlama Çizgileri Yenileme": "#ff5c69", "Marina Yolu": "#ff616d", "Ilıca Giriş-terminal çevresi": "#1d88dc", "Ilıca Sahil": "#2592e8", "5193 Sokak": "#2d9cf4", "Spor Müdürlük": "#35a5ff", "Ilıca-2": "#3ca8ff", "Ilıca-3": "#42abff", "Alaçatı-1": "#49a94d", "Clubbaba-1": "#53b457", "Clubbaba-2": "#5ebf62", "Uğur Mumcu-1": "#6aca6d", "Uğur Mumcu-2": "#76d57a", "Çiftlik 18 Sokak Yeni Yol": "#e58800", "Çiftlik 19 Sokak": "#fa9909", "Çiftlik Yeni Dolmuş Güzergahı": "#ff9f13", "47 Sokak Yeni parke üzeri": "#ffa31c", "6001": "#9625aa", "Reisdere-1": "#ab34c0", "Şifne-Reisdere Yolu": "#c144d6"};
+const LAYER_GRP_IDX = {"Çeşme Merkez": 0, "Çeşme Merkez park ve spor alanı": 0, "Çeşme Sahil": 0, "Çeşme Çarşı": 0, "Dolmuş Güzergahı Çizgi ve Kasis Yenileme": 0, "Dolmuş Güzergahı-2": 0, "Terminal Çevresi": 0, "Yavaşlama Çizgileri Yenileme": 0, "Marina Yolu": 0, "Ilıca Giriş-terminal çevresi": 1, "Ilıca Sahil": 1, "5193 Sokak": 1, "Spor Müdürlük": 1, "Ilıca-2": 1, "Ilıca-3": 1, "Alaçatı-1": 2, "Clubbaba-1": 2, "Clubbaba-2": 2, "Uğur Mumcu-1": 2, "Uğur Mumcu-2": 2, "Çiftlik 18 Sokak Yeni Yol": 3, "Çiftlik 19 Sokak": 3, "Çiftlik Yeni Dolmuş Güzergahı": 3, "47 Sokak Yeni parke üzeri": 3, "6001": 4, "Reisdere-1": 4, "Şifne-Reisdere Yolu": 4};  // layer -> group index (integer)
+
+// ── MAP ───────────────────────────────────────────────────────────────────
+const map = L.map('map', {center:[38.305,26.325], zoom:13, zoomControl:true});
+const osm  = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {attribution:'© OpenStreetMap', maxZoom:19});
+const sat  = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {attribution:'© Esri', maxZoom:19});
+const hot  = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {attribution:'© HOT', maxZoom:19});
+osm.addTo(map);
+L.control.layers({'🗺️ Sokak':osm,'🛰️ Uydu':sat,'🌐 İnsani':hot},{},{position:'topright',collapsed:false}).addTo(map);
+map.zoomControl.setPosition('topright');
+
+// ── INFO PANEL ────────────────────────────────────────────────────────────
+const info = L.control({position:'bottomleft'});
+info.onAdd = function() {
+  this._div = L.DomUtil.create('div','info-box');
+  this._div.innerHTML = '<b>Çeşme Boya İşleri</b><em>Bir rotaya tıklayın</em>';
+  return this._div;
+};
+info.addTo(map);
+
+// ── LEAFLET LAYERS ────────────────────────────────────────────────────────
+const llayers = {};      // layer name → L.polyline
+const visible = {};      // layer name → bool
+
+FEATURES.forEach(feat => {
+  if (feat.type !== 'LineString') return;
+  const col = LAYER_COLORS[feat.layer] || '#3388ff';
+  const w   = Math.max(3, feat.width || 4);
+  const gi  = LAYER_GRP_IDX[feat.layer];
+  const grp = (gi !== undefined) ? GROUPS[gi].name : '?';
+
+  const pl = L.polyline(feat.coords, {color:col, weight:w, opacity:0.88, smoothFactor:1.2});
+  pl.on('mouseover', function() {
+    this.setStyle({weight:w+3, opacity:1});
+    info._div.innerHTML = `<b>${feat.name}</b><em>📍 ${grp}</em>${feat.coords.length} nokta`;
+  });
+  pl.on('mouseout',  function() { this.setStyle({weight:w, opacity:0.88}); });
+  pl.on('click',     function() { map.fitBounds(this.getBounds(), {padding:[50,50]}); });
+  pl.addTo(map);
+  llayers[feat.layer] = pl;
+  visible[feat.layer] = true;
+});
+
+// ── ZOOM HELPERS ──────────────────────────────────────────────────────────
+function zoomToGroupIdx(gi) {
+  const b = GROUP_BOUNDS[gi];           // pre-computed — no string lookup!
+  if (!b) return;
+  map.fitBounds([[b[0],b[1]],[b[2],b[3]]], {padding:[50,50], maxZoom:16});
+}
+
+function zoomToLayer(name) {
+  if (llayers[name]) map.fitBounds(llayers[name].getBounds(), {padding:[60,60], maxZoom:17});
+}
+
+// ── GROUP OPEN STATE ──────────────────────────────────────────────────────
+const groupOpen = GROUPS.map(() => true);
+
+// ── SIDEBAR RENDER ────────────────────────────────────────────────────────
+function renderSidebar(filter) {
+  const root = document.getElementById('group-list');
+  root.innerHTML = '';
+
+  GROUPS.forEach((grp, gi) => {
+    const fLayers = grp.layers.filter(l => !filter || l.toLowerCase().includes(filter.toLowerCase()));
+    if (!fLayers.length) return;
+
+    const allVis = fLayers.every(l => visible[l]);
+    const anyVis = fLayers.some(l  => visible[l]);
+    const open   = groupOpen[gi];
+
+    // ── group row ──
+    const row = document.createElement('div');
+    row.className = 'g-row';
+
+    // checkbox
+    const chk = document.createElement('input');
+    chk.type = 'checkbox'; chk.className = 'g-check';
+    chk.checked = allVis; chk.indeterminate = anyVis && !allVis;
+    chk.addEventListener('change', () => toggleGroup(gi, chk.checked));
+    chk.addEventListener('click',  e => e.stopPropagation());
+
+    // colour dot
+    const dot = document.createElement('div');
+    dot.className = 'g-dot'; dot.style.background = grp.color;
+
+    // label (click → toggle open)
+    const lbl = document.createElement('span');
+    lbl.className = 'g-label';
+    lbl.textContent = grp.icon + ' ' + grp.name;
+    lbl.addEventListener('click', () => toggleOpen(gi));
+
+    // count
+    const cnt = document.createElement('span');
+    cnt.className = 'g-count'; cnt.textContent = fLayers.length;
+
+    // zoom button — uses integer index, completely avoids string key lookup
+    const zbtn = document.createElement('button');
+    zbtn.className = 'g-zoom'; zbtn.title = 'Bölgeye yakınlaş';
+    zbtn.textContent = '⊕';
+    zbtn.addEventListener('click', () => zoomToGroupIdx(gi));
+
+    // arrow (click → toggle open)
+    const arr = document.createElement('span');
+    arr.className = 'g-arrow' + (open ? ' open' : '');
+    arr.id = 'garr' + gi; arr.textContent = '▶';
+    arr.addEventListener('click', () => toggleOpen(gi));
+
+    row.append(chk, dot, lbl, cnt, zbtn, arr);
+    root.appendChild(row);
+
+    // ── layer rows ──
+    const body = document.createElement('div');
+    body.className = 'g-body' + (open ? ' open' : '');
+    body.id = 'gbody' + gi;
+
+    fLayers.forEach(layer => {
+      const lrow = document.createElement('div');
+      lrow.className = 'l-row' + (visible[layer] ? '' : ' off');
+
+      const lchk = document.createElement('input');
+      lchk.type = 'checkbox'; lchk.className = 'l-check'; lchk.checked = visible[layer];
+      lchk.addEventListener('change', () => toggleLayer(layer, lchk.checked));
+      lchk.addEventListener('click',  e => e.stopPropagation());
+
+      const bar = document.createElement('div');
+      bar.className = 'l-bar'; bar.style.background = LAYER_COLORS[layer] || '#888';
+
+      const nm = document.createElement('span');
+      nm.className = 'l-name'; nm.textContent = layer;
+
+      const lz = document.createElement('button');
+      lz.className = 'l-zoom'; lz.title = 'Rotaya yakınlaş'; lz.textContent = '⊕';
+      lz.addEventListener('click', e => { e.stopPropagation(); zoomToLayer(layer); });
+
+      lrow.append(lchk, bar, nm, lz);
+      lrow.addEventListener('click', e => { if (e.target !== lchk && e.target !== lz) zoomToLayer(layer); });
+      body.appendChild(lrow);
+    });
+
+    root.appendChild(body);
+  });
+}
+
+function toggleOpen(gi) {
+  groupOpen[gi] = !groupOpen[gi];
+  const body = document.getElementById('gbody' + gi);
+  const arr  = document.getElementById('garr'  + gi);
+  if (body) body.className = 'g-body' + (groupOpen[gi] ? ' open' : '');
+  if (arr)  arr.className  = 'g-arrow' + (groupOpen[gi] ? ' open' : '');
+}
+
+function toggleGroup(gi, on) {
+  GROUPS[gi].layers.forEach(l => {
+    visible[l] = on;
+    if (llayers[l]) { on ? llayers[l].addTo(map) : map.removeLayer(llayers[l]); }
+  });
+  renderSidebar(document.getElementById('search-input').value);
+}
+
+function toggleLayer(name, on) {
+  visible[name] = on;
+  if (llayers[name]) { on ? llayers[name].addTo(map) : map.removeLayer(llayers[name]); }
+  renderSidebar(document.getElementById('search-input').value);
+}
+
+function showAll() {
+  LAYERS.forEach(l => { visible[l]=true; if(llayers[l]) llayers[l].addTo(map); });
+  renderSidebar(document.getElementById('search-input').value);
+}
+function hideAll() {
+  LAYERS.forEach(l => { visible[l]=false; if(llayers[l]) map.removeLayer(llayers[l]); });
+  renderSidebar(document.getElementById('search-input').value);
+}
+function fitAll() {
+  let b = null;
+  LAYERS.forEach(l => { if(llayers[l]) try { b = b ? b.extend(llayers[l].getBounds()) : llayers[l].getBounds(); } catch(e){} });
+  if (b) map.fitBounds(b, {padding:[30,30]});
+}
+
+renderSidebar('');
+fitAll();
+</script>
+</body>
+</html>
